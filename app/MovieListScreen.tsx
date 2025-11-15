@@ -11,7 +11,7 @@ import {
 import { db, toggleWatched, updateMovie } from "@/db";
 import { Alert } from "react-native";
 import { deleteMovie } from "@/db";
-
+import { useMemo } from "react";
 type Movie = {
   id: number;
   title: string;
@@ -27,12 +27,25 @@ export default function MovieListScreen() {
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
-
+    const [search, setSearch] = useState("");
+const [watchedFilter, setWatchedFilter] = useState<"all" | "watched" | "unwatched">("all");
   // Form fields
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
   const [rating, setRating] = useState("");
   const [error, setError] = useState("");
+const filteredMovies = useMemo(() => {
+  return movies.filter((movie) => {
+    const matchesSearch = movie.title.toLowerCase().includes(search.toLowerCase());
+    const matchesWatched =
+      watchedFilter === "all"
+        ? true
+        : watchedFilter === "watched"
+        ? movie.watched === 1
+        : movie.watched === 0;
+    return matchesSearch && matchesWatched;
+  });
+}, [movies, search, watchedFilter]);
 
   // ==========================
   // Load movies from DB
@@ -178,7 +191,46 @@ export default function MovieListScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      {movies.length === 0 && (
+         <TextInput
+    placeholder="Tìm phim..."
+    style={styles.input}
+    value={search}
+    onChangeText={setSearch}
+  />
+
+  {/* Filter buttons */}
+  <View style={{ flexDirection: "row", marginTop: 8 }}>
+    <TouchableOpacity
+      style={[
+        styles.filterBtn,
+        watchedFilter === "all" && styles.filterBtnActive,
+      ]}
+      onPress={() => setWatchedFilter("all")}
+    >
+      <Text>Tất cả</Text>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[
+        styles.filterBtn,
+        watchedFilter === "watched" && styles.filterBtnActive,
+      ]}
+      onPress={() => setWatchedFilter("watched")}
+    >
+      <Text>Đã xem</Text>
+    </TouchableOpacity>
+
+    <TouchableOpacity
+      style={[
+        styles.filterBtn,
+        watchedFilter === "unwatched" && styles.filterBtnActive,
+      ]}
+      onPress={() => setWatchedFilter("unwatched")}
+    >
+      <Text>Chưa xem</Text>
+    </TouchableOpacity>
+  </View>
+      {filteredMovies.length === 0 && (
         <View style={styles.center}>
           <Text style={styles.emptyText}>
             Chưa có phim nào trong danh sách.
@@ -187,7 +239,7 @@ export default function MovieListScreen() {
       )}
 
       <FlatList
-        data={movies}
+        data={filteredMovies}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ padding: 16 }}
         renderItem={({ item }) => (
@@ -357,4 +409,18 @@ const styles = StyleSheet.create({
     color: "red",
     marginBottom: 8,
   },
+  filterBtn: {
+  paddingVertical: 6,
+  paddingHorizontal: 12,
+  borderWidth: 1,
+  borderColor: "#ccc",
+  borderRadius: 8,
+  marginRight: 8,
+},
+filterBtnActive: {
+  backgroundColor: "#4caf50",
+  borderColor: "#4caf50",
+  color: "#fff",
+},
+
 });
