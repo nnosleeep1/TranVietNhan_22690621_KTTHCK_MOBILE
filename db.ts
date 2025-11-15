@@ -2,6 +2,12 @@ import * as SQLite from "expo-sqlite";
 
 export const db = SQLite.openDatabaseSync("movies.db");
 
+export const toggleWatched = (id: number, watched: number) => {
+  db.runAsync(
+    "UPDATE movies SET watched = ? WHERE id = ?",
+    [watched, id]
+  );
+};
 export const initDB = async () => {
   // 1. Tạo bảng nếu chưa tồn tại
   await db.execAsync(`

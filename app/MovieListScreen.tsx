@@ -8,7 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
 } from "react-native";
-import { db } from "@/db";
+import { db, toggleWatched } from "@/db";
 
 type Movie = {
   id: number;
@@ -21,7 +21,7 @@ type Movie = {
 export default function MovieListScreen() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
-
+    
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -31,6 +31,14 @@ export default function MovieListScreen() {
   const [rating, setRating] = useState("");
 
   const [error, setError] = useState("");
+    const onToggleWatched = async (id: number, current: number) => {
+  const newValue = current === 1 ? 0 : 1;
+
+  await toggleWatched(id, newValue);
+
+  // cập nhật lại UI (load lại từ DB)
+  loadMovies();
+};
 
   const loadMovies = async () => {
     try {
@@ -138,26 +146,34 @@ export default function MovieListScreen() {
   return (
     <View style={{ flex: 1 }}>
       <FlatList
-        data={movies}
-        keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={{ padding: 16 }}
-        renderItem={({ item }) => (
-          <View style={styles.item}>
-            <Text style={styles.title}>{item.title}</Text>
+  data={movies}
+  keyExtractor={(item) => item.id.toString()}
+  renderItem={({ item }) => (
+    <TouchableOpacity
+      onPress={() => onToggleWatched(item.id, item.watched)}
+      style={{
+        padding: 12,
+        borderBottomWidth: 1,
+        borderColor: "#ddd",
+        backgroundColor: item.watched === 1 ? "#e6ffe6" : "white"
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 16,
+          textDecorationLine: item.watched ? "line-through" : "none",
+          opacity: item.watched ? 0.6 : 1
+        }}
+      >
+        {item.title} ({item.year})
+      </Text>
 
-            <Text style={styles.text}>Năm: {item.year ?? "Không rõ"}</Text>
-            <Text style={styles.text}>
-              Trạng thái: {item.watched === 1 ? "Đã xem" : "Chưa xem"}
-            </Text>
-
-            {item.rating ? (
-              <Text style={styles.text}>Rating: {item.rating}/5</Text>
-            ) : (
-              <Text style={styles.text}>Chưa đánh giá</Text>
-            )}
-          </View>
-        )}
-      />
+      {item.watched === 1 && (
+        <Text style={{ color: "green" }}>✓ Đã xem</Text>
+      )}
+    </TouchableOpacity>
+  )}
+/>
 
       {/* NÚT + */}
       <TouchableOpacity
