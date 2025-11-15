@@ -16,6 +16,9 @@ export const updateMovie = (id: number, title: string, year?: number, rating?: n
     [title, year || null, rating || null, id]
   );
 };
+export const deleteMovie = (id: number) => {
+  return db.runAsync("DELETE FROM movies WHERE id = ?", [id]);
+};
 
 export const initDB = async () => {
   // 1. Tạo bảng nếu chưa tồn tại

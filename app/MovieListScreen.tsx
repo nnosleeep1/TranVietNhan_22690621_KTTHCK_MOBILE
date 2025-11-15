@@ -9,6 +9,8 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { db, toggleWatched, updateMovie } from "@/db";
+import { Alert } from "react-native";
+import { deleteMovie } from "@/db";
 
 type Movie = {
   id: number;
@@ -60,6 +62,23 @@ export default function MovieListScreen() {
     await toggleWatched(id, newValue);
     loadMovies();
   };
+  const onDeleteMovie = (movie: Movie) => {
+  Alert.alert(
+    "Xác nhận",
+    `Bạn có chắc muốn xóa phim "${movie.title}" không?`,
+    [
+      { text: "Hủy", style: "cancel" },
+      {
+        text: "Xóa",
+        style: "destructive",
+        onPress: async () => {
+          await deleteMovie(movie.id);
+          loadMovies(); // reload list
+        },
+      },
+    ]
+  );
+};
 
   // ==========================
   // Validation
@@ -192,6 +211,9 @@ export default function MovieListScreen() {
               {item.title} ({item.year ?? "?"})
             </Text>
             {item.watched === 1 && <Text style={{ color: "green" }}>✓ Đã xem</Text>}
+            <TouchableOpacity onPress={() => onDeleteMovie(item)}>
+    <Text style={{ color: "red", fontWeight: "bold" }}>Xóa</Text>
+  </TouchableOpacity>
           </TouchableOpacity>
         )}
       />
