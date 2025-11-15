@@ -8,7 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
 } from "react-native";
-import { db, toggleWatched } from "@/db";
+import { db, toggleWatched, updateMovie } from "@/db";
 
 type Movie = {
   id: number;
@@ -21,25 +21,20 @@ type Movie = {
 export default function MovieListScreen() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
-    
+
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
 
   // Form fields
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
   const [rating, setRating] = useState("");
-
   const [error, setError] = useState("");
-    const onToggleWatched = async (id: number, current: number) => {
-  const newValue = current === 1 ? 0 : 1;
 
-  await toggleWatched(id, newValue);
-
-  // cập nhật lại UI (load lại từ DB)
-  loadMovies();
-};
-
+  // ==========================
+  // Load movies from DB
+  // ==========================
   const loadMovies = async () => {
     try {
       const rows = await db.getAllAsync<Movie>(
@@ -58,7 +53,16 @@ export default function MovieListScreen() {
   }, []);
 
   // ==========================
-  // VALIDATION
+  // Toggle watched
+  // ==========================
+  const onToggleWatched = async (id: number, current: number) => {
+    const newValue = current === 1 ? 0 : 1;
+    await toggleWatched(id, newValue);
+    loadMovies();
+  };
+
+  // ==========================
+  // Validation
   // ==========================
   const validate = () => {
     if (!title.trim()) return "Tên phim không được để trống.";
@@ -66,7 +70,6 @@ export default function MovieListScreen() {
     if (year.trim()) {
       const y = Number(year);
       const currentYear = new Date().getFullYear();
-
       if (isNaN(y)) return "Năm phải là số.";
       if (y < 1900 || y > currentYear)
         return `Năm phải từ 1900 đến ${currentYear}.`;
@@ -82,7 +85,7 @@ export default function MovieListScreen() {
   };
 
   // ==========================
-  // INSERT MOVIE
+  // Add movie
   // ==========================
   const addMovie = async () => {
     const errMsg = validate();
@@ -92,7 +95,6 @@ export default function MovieListScreen() {
     }
 
     setError("");
-
     const y = year.trim() ? Number(year) : null;
     const r = rating.trim() ? Number(rating) : null;
 
@@ -107,15 +109,46 @@ export default function MovieListScreen() {
     setYear("");
     setRating("");
     setModalVisible(false);
-
-    // Reload list
     loadMovies();
   };
 
   // ==========================
-  // UI RENDER
+  // Open Edit Modal
   // ==========================
+  const openEditModal = (movie: Movie) => {
+    setEditingMovie(movie);
+    setTitle(movie.title);
+    setYear(movie.year ? movie.year.toString() : "");
+    setRating(movie.rating ? movie.rating.toString() : "");
+    setError("");
+    setModalVisible(true);
+  };
 
+  // ==========================
+  // Save Edit
+  // ==========================
+  const saveEdit = async () => {
+    if (!editingMovie) return;
+
+    const errMsg = validate();
+    if (errMsg) {
+      setError(errMsg);
+      return;
+    }
+
+    const y = year.trim() ? Number(year) : null;
+    const r = rating.trim() ? Number(rating) : null;
+
+    await updateMovie(editingMovie.id, title.trim(), y, r);
+
+    setEditingMovie(null);
+    setModalVisible(false);
+    loadMovies();
+  };
+
+  // ==========================
+  // RENDER
+  // ==========================
   if (loading) {
     return (
       <View style={styles.center}>
@@ -124,79 +157,67 @@ export default function MovieListScreen() {
     );
   }
 
-  if (movies.length === 0) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.emptyText}>Chưa có phim nào trong danh sách.</Text>
-
-        {/* NÚT + */}
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => setModalVisible(true)}
-        >
-          <Text style={styles.addBtnText}>+</Text>
-        </TouchableOpacity>
-
-        {/* MODAL */}
-        {renderModal()}
-      </View>
-    );
-  }
-
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
-  data={movies}
-  keyExtractor={(item) => item.id.toString()}
-  renderItem={({ item }) => (
-    <TouchableOpacity
-      onPress={() => onToggleWatched(item.id, item.watched)}
-      style={{
-        padding: 12,
-        borderBottomWidth: 1,
-        borderColor: "#ddd",
-        backgroundColor: item.watched === 1 ? "#e6ffe6" : "white"
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 16,
-          textDecorationLine: item.watched ? "line-through" : "none",
-          opacity: item.watched ? 0.6 : 1
-        }}
-      >
-        {item.title} ({item.year})
-      </Text>
-
-      {item.watched === 1 && (
-        <Text style={{ color: "green" }}>✓ Đã xem</Text>
+      {movies.length === 0 && (
+        <View style={styles.center}>
+          <Text style={styles.emptyText}>
+            Chưa có phim nào trong danh sách.
+          </Text>
+        </View>
       )}
-    </TouchableOpacity>
-  )}
-/>
 
-      {/* NÚT + */}
+      <FlatList
+        data={movies}
+        keyExtractor={(item) => item.id.toString()}
+        contentContainerStyle={{ padding: 16 }}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            onPress={() => onToggleWatched(item.id, item.watched)}
+            onLongPress={() => openEditModal(item)}
+            style={{
+              padding: 12,
+              borderBottomWidth: 1,
+              borderColor: "#ddd",
+              backgroundColor: item.watched === 1 ? "#e6ffe6" : "white",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                textDecorationLine: item.watched ? "line-through" : "none",
+                opacity: item.watched ? 0.6 : 1,
+              }}
+            >
+              {item.title} ({item.year ?? "?"})
+            </Text>
+            {item.watched === 1 && <Text style={{ color: "green" }}>✓ Đã xem</Text>}
+          </TouchableOpacity>
+        )}
+      />
+
+      {/* Floating Add/Edit Button */}
       <TouchableOpacity
         style={styles.addBtn}
-        onPress={() => setModalVisible(true)}
+        onPress={() => {
+          setEditingMovie(null);
+          setTitle("");
+          setYear("");
+          setRating("");
+          setError("");
+          setModalVisible(true);
+        }}
       >
         <Text style={styles.addBtnText}>+</Text>
       </TouchableOpacity>
 
-      {/* MODAL */}
-      {renderModal()}
-    </View>
-  );
-
-  // ==========================
-  // MODAL RENDER FUNCTION
-  // ==========================
-  function renderModal() {
-    return (
+      {/* Add/Edit Modal */}
       <Modal visible={modalVisible} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Thêm phim mới</Text>
+            <Text style={styles.modalTitle}>
+              {editingMovie ? "Chỉnh sửa phim" : "Thêm phim mới"}
+            </Text>
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -233,16 +254,18 @@ export default function MovieListScreen() {
 
               <TouchableOpacity
                 style={[styles.btn, { backgroundColor: "#4caf50" }]}
-                onPress={addMovie}
+                onPress={editingMovie ? saveEdit : addMovie}
               >
-                <Text style={{ color: "#fff" }}>Thêm</Text>
+                <Text style={{ color: "#fff" }}>
+                  {editingMovie ? "Lưu" : "Thêm"}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-    );
-  }
+    </View>
+  );
 }
 
 // ==========================
@@ -258,23 +281,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#777",
   },
-  item: {
-    backgroundColor: "#fff",
-    padding: 16,
-    marginBottom: 12,
-    borderRadius: 8,
-    elevation: 2,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  text: {
-    marginTop: 4,
-    fontSize: 14,
-  },
-
-  // FAB button
   addBtn: {
     position: "absolute",
     bottom: 24,
@@ -292,8 +298,6 @@ const styles = StyleSheet.create({
     color: "#fff",
     marginTop: -2,
   },
-
-  // Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: "#00000090",
@@ -310,7 +314,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginBottom: 12,
   },
-
   input: {
     borderWidth: 1,
     borderColor: "#ccc",
@@ -318,7 +321,6 @@ const styles = StyleSheet.create({
     padding: 10,
     marginTop: 10,
   },
-
   row: {
     flexDirection: "row",
     justifyContent: "space-between",

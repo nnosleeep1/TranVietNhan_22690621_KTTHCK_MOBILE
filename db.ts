@@ -8,6 +8,15 @@ export const toggleWatched = (id: number, watched: number) => {
     [watched, id]
   );
 };
+export const updateMovie = (id: number, title: string, year?: number, rating?: number) => {
+  return db.runAsync(
+    `UPDATE movies 
+     SET title = ?, year = ?, rating = ?
+     WHERE id = ?`,
+    [title, year || null, rating || null, id]
+  );
+};
+
 export const initDB = async () => {
   // 1. Tạo bảng nếu chưa tồn tại
   await db.execAsync(`
