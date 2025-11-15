@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -7,91 +7,35 @@ import {
   Modal,
   TextInput,
   TouchableOpacity,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
-import { db, toggleWatched, updateMovie } from "@/db";
-import { Alert } from "react-native";
-import { deleteMovie } from "@/db";
-import { useMemo } from "react";
-type Movie = {
-  id: number;
-  title: string;
-  year: number | null;
-  watched: number;
-  rating: number | null;
-};
+import { useMovies, Movie } from "@/hook/useMovies";
 
 export default function MovieListScreen() {
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    filteredMovies,
+    search,
+    setSearch,
+    watchedFilter,
+    setWatchedFilter,
+    loading,
+    toggleMovieWatched,
+    removeMovie,
+    addMovie,
+    editMovie,
+    importMoviesFromAPI,
+    importLoading,
+    importError,
+  } = useMovies();
 
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
-    const [search, setSearch] = useState("");
-const [watchedFilter, setWatchedFilter] = useState<"all" | "watched" | "unwatched">("all");
-  // Form fields
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
   const [rating, setRating] = useState("");
   const [error, setError] = useState("");
-const filteredMovies = useMemo(() => {
-  return movies.filter((movie) => {
-    const matchesSearch = movie.title.toLowerCase().includes(search.toLowerCase());
-    const matchesWatched =
-      watchedFilter === "all"
-        ? true
-        : watchedFilter === "watched"
-        ? movie.watched === 1
-        : movie.watched === 0;
-    return matchesSearch && matchesWatched;
-  });
-}, [movies, search, watchedFilter]);
-
-  // ==========================
-  // Load movies from DB
-  // ==========================
-  const loadMovies = async () => {
-    try {
-      const rows = await db.getAllAsync<Movie>(
-        "SELECT * FROM movies ORDER BY created_at DESC"
-      );
-      setMovies(rows);
-    } catch (err) {
-      console.log("Error loading movies:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadMovies();
-  }, []);
-
-  // ==========================
-  // Toggle watched
-  // ==========================
-  const onToggleWatched = async (id: number, current: number) => {
-    const newValue = current === 1 ? 0 : 1;
-    await toggleWatched(id, newValue);
-    loadMovies();
-  };
-  const onDeleteMovie = (movie: Movie) => {
-  Alert.alert(
-    "Xác nhận",
-    `Bạn có chắc muốn xóa phim "${movie.title}" không?`,
-    [
-      { text: "Hủy", style: "cancel" },
-      {
-        text: "Xóa",
-        style: "destructive",
-        onPress: async () => {
-          await deleteMovie(movie.id);
-          loadMovies(); // reload list
-        },
-      },
-    ]
-  );
-};
 
   // ==========================
   // Validation
@@ -103,87 +47,67 @@ const filteredMovies = useMemo(() => {
       const y = Number(year);
       const currentYear = new Date().getFullYear();
       if (isNaN(y)) return "Năm phải là số.";
-      if (y < 1900 || y > currentYear)
-        return `Năm phải từ 1900 đến ${currentYear}.`;
+      if (y < 1900 || y > currentYear) return `Năm phải từ 1900 đến ${currentYear}.`;
     }
 
     if (rating.trim()) {
       const r = Number(rating);
-      if (isNaN(r) || r < 1 || r > 5)
-        return "Rating phải từ 1 đến 5 hoặc để trống.";
+      if (isNaN(r) || r < 1 || r > 5) return "Rating phải từ 1 đến 5 hoặc để trống.";
     }
 
     return "";
   };
 
   // ==========================
-  // Add movie
+  // Handle Add / Edit
   // ==========================
-  const addMovie = async () => {
+  const handleSave = async () => {
     const errMsg = validate();
     if (errMsg) {
       setError(errMsg);
       return;
     }
 
-    setError("");
     const y = year.trim() ? Number(year) : null;
     const r = rating.trim() ? Number(rating) : null;
 
-    await db.runAsync(
-      `INSERT INTO movies (title, year, watched, rating, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [title.trim(), y, 0, r, Date.now()]
-    );
+    if (editingMovie) {
+      await editMovie(editingMovie.id, title.trim(), y, r);
+    } else {
+      await addMovie(title.trim(), y, r);
+    }
 
-    // Reset form
+    setModalVisible(false);
+    setEditingMovie(null);
     setTitle("");
     setYear("");
     setRating("");
-    setModalVisible(false);
-    loadMovies();
+    setError("");
   };
 
-  // ==========================
-  // Open Edit Modal
-  // ==========================
-  const openEditModal = (movie: Movie) => {
-    setEditingMovie(movie);
-    setTitle(movie.title);
-    setYear(movie.year ? movie.year.toString() : "");
-    setRating(movie.rating ? movie.rating.toString() : "");
+  const openEditModal = (movie?: Movie) => {
+    if (movie) {
+      setEditingMovie(movie);
+      setTitle(movie.title);
+      setYear(movie.year !== null ? movie.year.toString() : "");
+      setRating(movie.rating !== null ? movie.rating.toString() : "");
+    } else {
+      setEditingMovie(null);
+      setTitle("");
+      setYear("");
+      setRating("");
+    }
     setError("");
     setModalVisible(true);
   };
 
   // ==========================
-  // Save Edit
-  // ==========================
-  const saveEdit = async () => {
-    if (!editingMovie) return;
-
-    const errMsg = validate();
-    if (errMsg) {
-      setError(errMsg);
-      return;
-    }
-
-    const y = year.trim() ? Number(year) : null;
-    const r = rating.trim() ? Number(rating) : null;
-
-    await updateMovie(editingMovie.id, title.trim(), y, r);
-
-    setEditingMovie(null);
-    setModalVisible(false);
-    loadMovies();
-  };
-
-  // ==========================
-  // RENDER
+  // Render
   // ==========================
   if (loading) {
     return (
       <View style={styles.center}>
+        <ActivityIndicator size="large" color="#2196f3" />
         <Text>Đang tải...</Text>
       </View>
     );
@@ -191,97 +115,88 @@ const filteredMovies = useMemo(() => {
 
   return (
     <View style={{ flex: 1 }}>
-         <TextInput
-    placeholder="Tìm phim..."
-    style={styles.input}
-    value={search}
-    onChangeText={setSearch}
-  />
+      {/* Search Input */}
+      <TextInput
+        placeholder="Tìm phim..."
+        style={styles.input}
+        value={search}
+        onChangeText={setSearch}
+      />
 
-  {/* Filter buttons */}
-  <View style={{ flexDirection: "row", marginTop: 8 }}>
-    <TouchableOpacity
-      style={[
-        styles.filterBtn,
-        watchedFilter === "all" && styles.filterBtnActive,
-      ]}
-      onPress={() => setWatchedFilter("all")}
-    >
-      <Text>Tất cả</Text>
-    </TouchableOpacity>
+      {/* Filter Buttons */}
+      <View style={styles.filterRow}>
+        {(["all", "watched", "unwatched"] as const).map((filter) => (
+          <TouchableOpacity
+            key={filter}
+            style={[
+              styles.filterBtn,
+              watchedFilter === filter && styles.filterBtnActive,
+            ]}
+            onPress={() => setWatchedFilter(filter)}
+          >
+            <Text>
+              {filter === "all" ? "Tất cả" : filter === "watched" ? "Đã xem" : "Chưa xem"}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
-    <TouchableOpacity
-      style={[
-        styles.filterBtn,
-        watchedFilter === "watched" && styles.filterBtnActive,
-      ]}
-      onPress={() => setWatchedFilter("watched")}
-    >
-      <Text>Đã xem</Text>
-    </TouchableOpacity>
-
-    <TouchableOpacity
-      style={[
-        styles.filterBtn,
-        watchedFilter === "unwatched" && styles.filterBtnActive,
-      ]}
-      onPress={() => setWatchedFilter("unwatched")}
-    >
-      <Text>Chưa xem</Text>
-    </TouchableOpacity>
-  </View>
+      {/* Empty State */}
       {filteredMovies.length === 0 && (
         <View style={styles.center}>
-          <Text style={styles.emptyText}>
-            Chưa có phim nào trong danh sách.
-          </Text>
+          <Text style={styles.emptyText}>Chưa có phim nào trong danh sách.</Text>
         </View>
       )}
 
+      {/* Movie List */}
       <FlatList
         data={filteredMovies}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={{ padding: 16 }}
         renderItem={({ item }) => (
           <TouchableOpacity
-            onPress={() => onToggleWatched(item.id, item.watched)}
+            onPress={() => toggleMovieWatched(item.id, item.watched)}
             onLongPress={() => openEditModal(item)}
-            style={{
-              padding: 12,
-              borderBottomWidth: 1,
-              borderColor: "#ddd",
-              backgroundColor: item.watched === 1 ? "#e6ffe6" : "white",
-            }}
+            style={[
+              styles.movieItem,
+              item.watched === 1 && { backgroundColor: "#e6ffe6" },
+            ]}
           >
             <Text
-              style={{
-                fontSize: 16,
-                textDecorationLine: item.watched ? "line-through" : "none",
-                opacity: item.watched ? 0.6 : 1,
-              }}
+              style={[
+                styles.movieTitle,
+                item.watched === 1 && { textDecorationLine: "line-through", opacity: 0.6 },
+              ]}
             >
               {item.title} ({item.year ?? "?"})
             </Text>
             {item.watched === 1 && <Text style={{ color: "green" }}>✓ Đã xem</Text>}
-            <TouchableOpacity onPress={() => onDeleteMovie(item)}>
-    <Text style={{ color: "red", fontWeight: "bold" }}>Xóa</Text>
-  </TouchableOpacity>
+            <TouchableOpacity onPress={() => removeMovie(item)}>
+              <Text style={styles.deleteText}>Xóa</Text>
+            </TouchableOpacity>
           </TouchableOpacity>
         )}
       />
 
-      {/* Floating Add/Edit Button */}
+      {/* Import API Button */}
       <TouchableOpacity
-        style={styles.addBtn}
-        onPress={() => {
-          setEditingMovie(null);
-          setTitle("");
-          setYear("");
-          setRating("");
-          setError("");
-          setModalVisible(true);
-        }}
+        style={[styles.btn, { backgroundColor: "#2196f3", marginBottom: 106 }]}
+        onPress={() =>
+          importMoviesFromAPI(
+            "https://67c81bfd0acf98d07084e174.mockapi.io/tranvietnhan_22690621"
+          )
+        }
+        disabled={importLoading}
       >
+        <Text style={{ color: "#fff" }}>
+          {importLoading ? "Đang import..." : "Import từ API"}
+        </Text>
+      </TouchableOpacity>
+
+      {importError ? <Text style={{ color: "red", marginBottom: 8 }}>{importError}</Text> : null}
+
+      {/* Floating Add Button */}
+      <TouchableOpacity style={styles.addBtn} onPress={() => openEditModal()}>
         <Text style={styles.addBtnText}>+</Text>
       </TouchableOpacity>
 
@@ -292,16 +207,13 @@ const filteredMovies = useMemo(() => {
             <Text style={styles.modalTitle}>
               {editingMovie ? "Chỉnh sửa phim" : "Thêm phim mới"}
             </Text>
-
             {error ? <Text style={styles.error}>{error}</Text> : null}
-
             <TextInput
               placeholder="Tên phim *"
               style={styles.input}
               value={title}
               onChangeText={setTitle}
             />
-
             <TextInput
               placeholder="Năm (tuỳ chọn)"
               style={styles.input}
@@ -309,7 +221,6 @@ const filteredMovies = useMemo(() => {
               value={year}
               onChangeText={setYear}
             />
-
             <TextInput
               placeholder="Rating (1-5)"
               style={styles.input}
@@ -317,7 +228,6 @@ const filteredMovies = useMemo(() => {
               value={rating}
               onChangeText={setRating}
             />
-
             <View style={styles.row}>
               <TouchableOpacity
                 style={[styles.btn, { backgroundColor: "#ccc" }]}
@@ -325,14 +235,8 @@ const filteredMovies = useMemo(() => {
               >
                 <Text>Huỷ</Text>
               </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.btn, { backgroundColor: "#4caf50" }]}
-                onPress={editingMovie ? saveEdit : addMovie}
-              >
-                <Text style={{ color: "#fff" }}>
-                  {editingMovie ? "Lưu" : "Thêm"}
-                </Text>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: "#4caf50" }]} onPress={handleSave}>
+                <Text style={{ color: "#fff" }}>{editingMovie ? "Lưu" : "Thêm"}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -346,81 +250,21 @@ const filteredMovies = useMemo(() => {
 // STYLES
 // ==========================
 const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  emptyText: {
-    fontSize: 16,
-    color: "#777",
-  },
-  addBtn: {
-    position: "absolute",
-    bottom: 24,
-    right: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "#2196f3",
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 4,
-  },
-  addBtnText: {
-    fontSize: 28,
-    color: "#fff",
-    marginTop: -2,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "#00000090",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalBox: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 20,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    marginBottom: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 10,
-    marginTop: 10,
-  },
-  row: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 16,
-  },
-  btn: {
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-  },
-  error: {
-    color: "red",
-    marginBottom: 8,
-  },
-  filterBtn: {
-  paddingVertical: 6,
-  paddingHorizontal: 12,
-  borderWidth: 1,
-  borderColor: "#ccc",
-  borderRadius: 8,
-  marginRight: 8,
-},
-filterBtnActive: {
-  backgroundColor: "#4caf50",
-  borderColor: "#4caf50",
-  color: "#fff",
-},
-
+  center: { flex: 1, justifyContent: "center", alignItems: "center" },
+  emptyText: { fontSize: 16, color: "#777" },
+  input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 10, marginTop: 10 },
+  filterRow: { flexDirection: "row", marginTop: 8 },
+  filterBtn: { paddingVertical: 6, paddingHorizontal: 12, borderWidth: 1, borderColor: "#ccc", borderRadius: 8, marginRight: 8 },
+  filterBtnActive: { backgroundColor: "#4caf50", borderColor: "#4caf50" },
+  movieItem: { padding: 12, borderBottomWidth: 1, borderColor: "#ddd" },
+  movieTitle: { fontSize: 16 },
+  deleteText: { color: "red", fontWeight: "bold" },
+  addBtn: { position: "absolute", bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: "#2196f3", justifyContent: "center", alignItems: "center", elevation: 4 },
+  addBtnText: { fontSize: 28, color: "#fff", marginTop: -2 },
+  modalOverlay: { flex: 1, backgroundColor: "#00000090", justifyContent: "center", padding: 20 },
+  modalBox: { backgroundColor: "#fff", borderRadius: 10, padding: 20 },
+  modalTitle: { fontSize: 20, fontWeight: "600", marginBottom: 12 },
+  row: { flexDirection: "row", justifyContent: "space-between", marginTop: 16 },
+  btn: { paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8 },
+  error: { color: "red", marginBottom: 8 },
 });
